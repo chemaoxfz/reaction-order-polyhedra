@@ -188,11 +188,11 @@ class rop_dom_regime:
     To be concatenated vertically with vertex.c0_vec when used to
       specify inequalities.
     Same vector for both chart 'x' and 'xak'.
-  c_mat_add_tk : numpy array
+  c_mat_add_qk : numpy array
     Additional inequalities specifying this dom_regime on top of the 
       inequalities from its vertex.
-    To be concatenated vertically with vertex.c_mat_tk.
-    This is in chart 'tk'.
+    To be concatenated vertically with vertex.c_mat_qk.
+    This is in chart 'qk'.
     Is only meaningful if its vertex is non-singular.
   """
   def __init__(self,row_idx,b_vec,vertex_perm,bn):
@@ -235,16 +235,16 @@ class rop_dom_regime:
         self.calc_c_mat_add_xak()
         c_mat_add=self.c_mat_add_xak
         c0_vec_add=self.c0_vec_add
-    elif chart=='tk':
+    elif chart=='qk':
       try: 
-        c_mat_add=self.c_mat_add_tk
-        c0_vec_add=self.c0_vec_add_tk
-      except AttributeError: # c_mat_add_tk is not yet calculated
-        self.calc_c_mat_add_tk()
-        c_mat_add=self.c_mat_add_tk
-        c0_vec_add=self.c0_vec_add_tk
+        c_mat_add=self.c_mat_add_qk
+        c0_vec_add=self.c0_vec_add_qk
+      except AttributeError: # c_mat_add_qk is not yet calculated
+        self.calc_c_mat_add_qk()
+        c_mat_add=self.c_mat_add_qk
+        c0_vec_add=self.c0_vec_add_qk
     else:
-      raise Exception('chart that is not one of "x,xak,tk" is not implemented yet')
+      raise Exception('chart that is not one of "x,xak,qk" is not implemented yet')
     return c_mat_add,c0_vec_add
 
   def feasibility_test(self,chart='x',opt_constraints=[],positive_threshold=1e-5,is_asymptotic=True):
@@ -300,21 +300,21 @@ class rop_dom_regime:
     c_mat_add_xak=c_mat_add_x.dot(xak2x_map)
     self.c_mat_add_xak=c_mat_add_xak
 
-  def calc_c_mat_add_tk(self):
+  def calc_c_mat_add_qk(self):
     # compute feasibility conditions of this dominance regime in addition to vertex feasibility conditions
-    # in the form of c_mat_add_tk * log(t,k) > 0, i.e. in chart log(t,k)
-    assert self.vertex.orientation!=0, "only finite vertices can have non-singular (t,k) chart"
+    # in the form of c_mat_add_qk * log(q,k) > 0, i.e. in chart log(q,k)
+    assert self.vertex.orientation!=0, "only finite vertices can have non-singular (q,k) chart"
     try: c_mat_add_x=self.c_mat_add_x
     except AttributeError: # c_mat_add is not yet calculated
       self.calc_c_mat_add_x()
       c_mat_add_x=self.c_mat_add_x
     # The equivalence here is the following:
-    # c_mat_tk @ log(t,k) + c0_vec_tk >=0  <=>  c_mat_x @ logx + c0_vec >=0
-    # and we use h_mat*log(t,k)=log(x) at the vertex
-    c_mat_add_tk=c_mat_add_x.dot(self.vertex.h_mat) 
-    c0_vec_add_tk=self.c0_vec_add - c_mat_add_x.dot(self.h_mat.dot(self.m0_vec))
-    self.c_mat_add_tk=c_mat_add_tk
-    self.c0_vec_tk=c0_vec_add_tk
+    # c_mat_qk @ log(q,k) + c0_vec_qk >=0  <=>  c_mat_x @ logx + c0_vec >=0
+    # and we use h_mat*log(q,k)=log(x) at the vertex
+    c_mat_add_qk=c_mat_add_x.dot(self.vertex.h_mat) 
+    c0_vec_add_qk=self.c0_vec_add - c_mat_add_x.dot(self.h_mat.dot(self.m0_vec))
+    self.c_mat_add_qk=c_mat_add_qk
+    self.c0_vec_qk=c0_vec_add_qk
 
   def find_neighbors(self):
     vv=self.vertex
@@ -467,9 +467,9 @@ class rop_dom_regime:
                                   'all':neighbors_feasible_all}
 
   # def print_validity_condition(self,is_asymptotic=False):
-  #   # print the expression for t=x, x(t,k) and inequalities for the
+  #   # print the expression for q=x, x(q,k) and inequalities for the
   #   # region of validity for this dominance regime,
-  #   # using the labels of x,t,k
+  #   # using the labels of x,q,k
 
   def hull_sampling(self,nsample,chart='x', margin=0,logmin=-6,logmax=6,c_mat_extra=[],c0_vec_extra=[]):
     """
@@ -483,7 +483,7 @@ class rop_dom_regime:
       Number of points to be sampled.
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'.
+      Choices are 'x','xak', and 'qk'.
     margin : float, optional
       The dom_regime's feasibility conditions are inequalities, 
         of the form c_mat*x + c0_vec >= margin (e.g. in 'x' chart),
@@ -547,8 +547,8 @@ class rop_vertex:
   p_mat : numpy array, d-by-n
     d x n matrix with exactly one nonzero entry in each row, of value 1. One-hot representation of perm.
   p0_vec : numpy array, d-by-1
-    Vector used in (logt, logk) = [p_mat n_mat]' logx + [p0_vec 0]'. 
-    Intercept relating log x  to (logt, logk).
+    Vector used in (logq, logk) = [p_mat n_mat]' logx + [p0_vec 0]'. 
+    Intercept relating log x  to (logq, logk).
     n_mat is that of the binding network.
     p0_vec is all zeros if all entries of bn's l_mat are 0 and 1's.
   m_mat : numpy array, n-by-n
@@ -556,7 +556,7 @@ class rop_vertex:
     In other words, m_mat = [p_mat n_mat]'.
     n_mat is that of the binding network.
   m0_vec : numpy array, n-by-1.
-    Vector used in (logt, logk) = m_mat logx + m0_vec.
+    Vector used in (logq, logk) = m_mat logx + m0_vec.
     m0_vec is the same as [p0_vec 0]', i.e. p0_vec vertically 
       extended with r more zeros.
   orientation : an integer
@@ -565,12 +565,12 @@ class rop_vertex:
     n x n matrix corresponding to the log derivative of this vertex.
     If finite (non-singular), then this is the log derivative
     If infinite (singular), then this is the direction that log derivative goes into.
-    At this vertex, we have relation logx = h_mat (logt, logk) + h0_vec.
+    At this vertex, we have relation logx = h_mat (logq, logk) + h0_vec.
     Not always defined, computed and stored once log derivative is 
       computed by calling self.vertex_ld_calc().
   h0_vec : numpy array, n-by-1
     The intercept vector used in the following relation at this vertex:
-      logx = h_mat (logt, logk) + h0_vec.
+      logx = h_mat (logq, logk) + h0_vec.
     Only defined for finite (non-singular) vertices.
     Not always defined, computed and stored once log derivative is 
       computed by calling self.vertex_ld_calc().
@@ -590,16 +590,16 @@ class rop_vertex:
     Numpy vector encoding a part of the feasibility condition of this vertex, same
       for 'x' chart and 'xak' chart.
     Not always defined, computed and stored when used in feasibility tests.
-  c_mat_tk : numpy array, shape (n_constraints, n_var)
-    Matrix encoding feasibility condition of this vertex in 'tk' chart, c_mat_tk * (logt, logk) + c0_vec_tk > 0.
+  c_mat_qk : numpy array, shape (n_constraints, n_var)
+    Matrix encoding feasibility condition of this vertex in 'qk' chart, c_mat_qk * (logq, logk) + c0_vec_qk > 0.
     If the feasibility condition is considered "asymptotic", i.e. in positive
       projective measure rather than Lebesgue measure (so a ray is an infinitesimal
-      of volume, not a point), then c0_vec_tk is dropped.
+      of volume, not a point), then c0_vec_qk is dropped.
     Only defined for finite (non-singular) vertices.
     Not always defined, computed and stored when used in feasibility tests.
-  c0_vec_tk : numpy vector, shape (n_constraints,)
+  c0_vec_qk : numpy vector, shape (n_constraints,)
     Numpy vector encoding a part of the feasibility condition of this vertex in the
-      'tk' chart.
+      'qk' chart.
     Only defined for finite (non-singular) vertices.
     Not always defined, computed and stored when used in feasibility tests.
   neighbors_dict : dictionary
@@ -727,7 +727,7 @@ class rop_vertex:
     ----------
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'.
+      Choices are 'x','xak', and 'qk'.
     opt_constraints : list of cvxpy inequalities, optional
       A list of optimization constraints specified in terms of inequalities
         relating cvxpy variables of the binding network.
@@ -854,21 +854,21 @@ class rop_vertex:
     c_mat_xak=c_mat_x.dot(xak2x_map)
     self.c_mat_xak=c_mat_xak
 
-  def vertex_c_mat_tk_calc(self):
-    # get the C matrix but for log(t,k) coordinate
-    # store as self.c_mat_tk
-    assert self.orientation!=0, "only finite vertices can have non-singular (t,k) chart"
+  def vertex_c_mat_qk_calc(self):
+    # get the C matrix but for log(q,k) coordinate
+    # store as self.c_mat_qk
+    assert self.orientation!=0, "only finite vertices can have non-singular (q,k) chart"
     try:
       c_mat_x=self.c_mat_x
     except AttributeError:
       self.vertex_c_mat_x_calc()
       c_mat_x=self.c_mat_x
     # The equivalence here is the following:
-    # c_mat_tk @ log(t,k) + c0_vec_tk >=0  <=>  c_mat_x @ logx + c0_vec >=0
-    c_mat_tk=c_mat_x.dot(self.h_mat) #because h_mat*log(t,k)=log(x)
-    c0_vec_tk=self.c0_vec - c_mat_x.dot(self.h_mat.dot(self.m0_vec))
-    self.c_mat_tk=c_mat_tk
-    self.c0_vec_tk=c0_vec_tk
+    # c_mat_qk @ log(q,k) + c0_vec_qk >=0  <=>  c_mat_x @ logx + c0_vec >=0
+    c_mat_qk=c_mat_x.dot(self.h_mat) #because h_mat*log(q,k)=log(x)
+    c0_vec_qk=self.c0_vec - c_mat_x.dot(self.h_mat.dot(self.m0_vec))
+    self.c_mat_qk=c_mat_qk
+    self.c0_vec_qk=c0_vec_qk
 
   def chart_check(self,chart):
     """
@@ -878,7 +878,7 @@ class rop_vertex:
     ----------
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'.
+      Choices are 'x','xak', and 'qk'.
     
     Returns
     ---------
@@ -905,16 +905,16 @@ class rop_vertex:
         self.vertex_c_mat_xak_calc()
         c_mat=self.c_mat_xak
         c0_vec=self.c0_vec
-    elif chart=='tk':
+    elif chart=='qk':
       try:
-        c_mat=self.c_mat_tk
-        c0_vec=self.c0_vec_tk
+        c_mat=self.c_mat_qk
+        c0_vec=self.c0_vec_qk
       except AttributeError: # if c_mat_xak is not yet calculated
-        self.vertex_c_mat_tk_calc()
-        c_mat=self.c_mat_tk
-        c0_vec=self.c0_vec_tk
+        self.vertex_c_mat_qk_calc()
+        c_mat=self.c_mat_qk
+        c0_vec=self.c0_vec_qk
     else:
-      raise Exception('chart that is not one of x,xak or tk is not implemented yet')
+      raise Exception('chart that is not one of x,xak or qk is not implemented yet')
     return c_mat,c0_vec
 
   def vertex_hull_of_validity(self,chart='x',margin=0,logmin=-6,logmax=6,c_mat_extra=[],c0_vec_extra=[]):
@@ -925,7 +925,7 @@ class rop_vertex:
     ----------
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'.
+      Choices are 'x','xak', and 'qk'.
     margin : float, optional
       The vertex's feasibility conditions are inequalities, 
         of the form c_mat*x + c0_vec >= margin (e.g. in 'x' chart),
@@ -1056,7 +1056,7 @@ class rop_vertex:
       Number of points to be sampled.
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'.
+      Choices are 'x','xak', and 'qk'.
     margin : float, optional
       The vertex's feasibility conditions are inequalities, 
         of the form c_mat*x + c0_vec >= margin (e.g. in 'x' chart),
@@ -1132,8 +1132,8 @@ class rop_vertex:
 
   def vertex_print_validity_condition(self,is_asymptotic=False):
     """
-    print the expression for t=x, x(t,k) and inequalities for the
-    region of validity given a regime, using the labels of x,t,k.
+    print the expression for q=x, x(q,k) and inequalities for the
+    region of validity given a regime, using the labels of x,q,k.
 
     Parameters
     ----------
@@ -1146,52 +1146,52 @@ class rop_vertex:
     None, but print a lot of text.
     """
     try:
-      c_mat=self.c_mat_tk
-      c0_vec=self.c0_vec_tk
+      c_mat=self.c_mat_qk
+      c0_vec=self.c0_vec_qk
     except AttributeError: # if c_mat_xak is not yet calculated
-      self.vertex_c_mat_tk_calc()
-      c_mat=self.c_mat_tk
-      c0_vec=self.c0_vec_tk
+      self.vertex_c_mat_qk_calc()
+      c_mat=self.c_mat_qk
+      c0_vec=self.c0_vec_qk
     h_mat=self.h_mat
     h0_vec=self.h0_vec
     p0_vec=self.p0_vec
     perm=self.perm
     x_sym=self.bn.x_sym
-    tk_sym=self.bn.tk_sym
+    qk_sym=self.bn.qk_sym
 
     print('======This is vertex perm '+str(perm)+'======\n')
-    t2x_list=[]
+    q2x_list=[]
     for i in range(self.bn.dim_d):
       p0=p0_vec[i]
       if p0==1 or is_asymptotic:
-        t2x_list+=[tk_sym[i].name + '=' + x_sym[perm[i]].name]
+        q2x_list+=[qk_sym[i].name + '=' + x_sym[perm[i]].name]
       else:
-        t2x_list+=[tk_sym[i].name + '=' + str(p0) + x_sym[perm[i]].name]
-    print('(1) t in x: t is dominated by... \n'+ ','.join(t2x_list) + '\n')
+        q2x_list+=[qk_sym[i].name + '=' + str(p0) + x_sym[perm[i]].name]
+    print('(1) t in x: t is dominated by... \n'+ ','.join(q2x_list) + '\n')
 
-    # BELOW we obtain x's expression in terms of t,k by
-    # log(x) = h_mat * log(t,k) + h0_vec
+    # BELOW we obtain x's expression in terms of q,k by
+    # log(x) = h_mat * log(q,k) + h0_vec
 
     if self.orientation==0:
-      print('(2) x in tk: Vertex is singular, cannot express (x) in (t,k).')
+      print('(2) x in qk: Vertex is singular, cannot express (x) in (q,k).')
     else:
-      x2tk_list=[]
+      x2qk_list=[]
       for i in range(self.bn.dim_n):
         h_row=h_mat[i,:]
         pos_idx=np.where(h_row>0)[0]
         neg_idx=np.where(h_row<0)[0]
-        expr_pos=' '.join([tk_sym[j].name + '^' + str(h_row[j]) if h_row[j]!=1.0 else tk_sym[j].name for j in pos_idx])
-        expr_neg=' '.join([tk_sym[j].name + '^' + str(-h_row[j]) if -h_row[j]!=1.0 else tk_sym[j].name for j in neg_idx])
+        expr_pos=' '.join([qk_sym[j].name + '^' + str(h_row[j]) if h_row[j]!=1.0 else qk_sym[j].name for j in pos_idx])
+        expr_neg=' '.join([qk_sym[j].name + '^' + str(-h_row[j]) if -h_row[j]!=1.0 else qk_sym[j].name for j in neg_idx])
         if neg_idx.size==0:
           expr=expr_pos
         else:
           expr=expr_pos + ' / ' + expr_neg
         h0=h0_vec[i]
         if h0==0:
-          x2tk_list+=[x_sym[i].name + ' = '+ expr]
+          x2qk_list+=[x_sym[i].name + ' = '+ expr]
         else:
-          x2tk_list+=[x_sym[i].name + ' = ' + expr + ' / '+str(10**h0)]
-      print('(2) x in tk: \n'+',\n'.join(x2tk_list) + '\n')
+          x2qk_list+=[x_sym[i].name + ' = ' + expr + ' / '+str(10**h0)]
+      print('(2) x in qk: \n'+',\n'.join(x2qk_list) + '\n')
 
 
     ineq_list=[]
@@ -1199,8 +1199,8 @@ class rop_vertex:
       c_row=c_mat[i,:]
       pos_idx=np.where(c_row>0)[0]
       neg_idx=np.where(c_row<0)[0]
-      expr_pos=' '.join([tk_sym[j].name + '^'+str(c_row[j]) if c_row[j]!=1.0 else tk_sym[j].name for j in pos_idx])
-      expr_neg=' '.join([tk_sym[j].name + '^'+str(-c_row[j]) if -c_row[j]!=1.0 else tk_sym[j].name for j in neg_idx])
+      expr_pos=' '.join([qk_sym[j].name + '^'+str(c_row[j]) if c_row[j]!=1.0 else qk_sym[j].name for j in pos_idx])
+      expr_neg=' '.join([qk_sym[j].name + '^'+str(-c_row[j]) if -c_row[j]!=1.0 else qk_sym[j].name for j in neg_idx])
       c0=c0_vec[i]
       if c0==0:
         ineq_list+=[expr_pos + ' > ' + expr_neg]
@@ -1232,13 +1232,13 @@ class binding_network:
     The number of conserved quantities or totals, same as the number of rows of l_mat.
   x_sym : list of symbols
     An ordered list of symbols for the chemical species, denoting columns of the n_mat and l_mat.
-  t_sym : list of symbols
+  q_sym : list of symbols
     An ordered list of symbols for the total or conserved quantities, denoting rows of the l_mat.
   k_sym : list of symbols
     An ordered list of symbols for the binding constants in the dissociation direction, denoting rows of the n_mat.
-  tk_sym : list of symbols
-    An ordered list of symbols concatenating (t_sym, k_sym).
-    Just for convenience when (t_sym, k_sym) needs to be called together.
+  qk_sym : list of symbols
+    An ordered list of symbols concatenating (q_sym, k_sym).
+    Just for convenience when (q_sym, k_sym) needs to be called together.
   opt_var : list of cvxpy variables of length dim_n
     The cvxpy variables to be used for testing for feasibility etc in 
       optimization problems.
@@ -1291,7 +1291,7 @@ class binding_network:
                l_mat=np.array([]),
                is_atomic=False,
                x_sym=np.array([]),
-               t_sym=np.array([]),
+               q_sym=np.array([]),
                k_sym=np.array([])):
     """Initiate a binding network.
 
@@ -1307,7 +1307,7 @@ class binding_network:
           from n_mat.
     x_sym : list of symbols, optional
         An ordered list of symbols for the chemical species, denoting columns of the n_mat and l_mat.
-    t_sym : list of symbols, optional
+    q_sym : list of symbols, optional
         An ordered list of symbols for the total or conserved quantities, denoting rows of the l_mat.
     k_sym : list of symbols, optional
         An ordered list of symbols for the binding constants in the dissociation direction, denoting rows of the n_mat.
@@ -1320,20 +1320,20 @@ class binding_network:
     if not np.any(l_mat): #no input l_mat
       l_mat=self.l_from_n(self.n_mat)
       assert np.all(l_mat>=0)
-    # if no input symbols for the x,t,k variables then give them default numerically ordered ones.
+    # if no input symbols for the x,q,k variables then give them default numerically ordered ones.
     if not np.any(x_sym):
       x_sym = sp.symbols("x:"+str(self.dim_n))
-    if not np.any(t_sym):
-      t_sym = sp.symbols("t:"+str(self.dim_d))
+    if not np.any(q_sym):
+      q_sym = sp.symbols("t:"+str(self.dim_d))
     if not np.any(k_sym):
       k_sym = sp.symbols("k:"+str(self.dim_r))
 
     self.l_mat=l_mat
     self.l_mat_sym=sp.Matrix(l_mat)
     self.x_sym=x_sym
-    self.t_sym=t_sym
+    self.q_sym=q_sym
     self.k_sym=k_sym
-    self.tk_sym=t_sym+k_sym
+    self.qk_sym=q_sym+k_sym
     self.opt_var=cp.Variable(self.dim_n)
 
     self.m_mat=np.concatenate((self.l_mat,self.n_mat),axis=0)
@@ -1378,7 +1378,7 @@ class binding_network:
       Array of the points to evaluate the log derivatives at, in base-10 log.
       In chart 'x', for example, this is logx. 
     chart : str
-      Specifying the chart that logvar is specified in, could be 'x','xak','tk'.
+      Specifying the chart that logvar is specified in, could be 'x','xak','qk'.
     a_mat : numpy array, optional
       Matrix defining the variables log derivative is taken in terms of.
       Assumes all entries are non-negative, and each row has at least one positive entry.
@@ -1387,7 +1387,7 @@ class binding_network:
     Returns
     -------
     logder: ndarray, shape (n_points,dim_n,dim_n)
-      array of n-by-n matrix of log derivative of x to (t,k), where 
+      array of n-by-n matrix of log derivative of x to (q,k), where 
         t=a_mat@x, n is number of species.
     logx : ndarray, shape (n_points,dim_n)
       array of logx that the logvar points correspond to.
@@ -1415,12 +1415,12 @@ class binding_network:
       logx=np.empty(logvar.shape)
       for i in range(npts):
         logders[i],logx[i]=self.logder_xak_num(logvar[i],a_mat)
-    elif chart=='tk':
+    elif chart=='qk':
       logx=np.empty(logvar.shape)
       for i in range(npts):
-        logders[i],logx[i]=self.logder_tk_num(logvar[i],a_mat)
+        logders[i],logx[i]=self.logder_qk_num(logvar[i],a_mat)
     else: 
-      raise Exception('chart that is not one of "x,xak,tk" is not implemented yet')
+      raise Exception('chart that is not one of "x,xak,qk" is not implemented yet')
     return logders,logx
 
   def logder_x_num(self,logx,a_mat):
@@ -1437,13 +1437,13 @@ class binding_network:
     Returns
     -------
     logder: ndarray, shape (n_points,dim_n,dim_n)
-      array of n-by-n matrix of log derivative of x to (t,k), where 
+      array of n-by-n matrix of log derivative of x to (q,k), where 
         t=a_mat@x, n is number of species.
     """
     x=10**logx
-    t_inv = 1/(a_mat.dot(x))
+    q_inv = 1/(a_mat.dot(x))
     temp=a_mat*x
-    upper=(temp.T*t_inv).T
+    upper=(temp.T*q_inv).T
     logder_inv=np.concatenate((upper,self.n_mat),axis=0)
     return np.linalg.inv(logder_inv)
 
@@ -1466,7 +1466,7 @@ class binding_network:
     Returns
     -------
     logder: ndarray, shape (n_points,dim_n,dim_n)
-      array of n-by-n matrix of log derivative of x to (t,k), where 
+      array of n-by-n matrix of log derivative of x to (q,k), where 
         t=a_mat@x, n is number of species.
     logx : ndarray, shape (n_points,dim_n)
       array of logx that the logvar points correspond to.
@@ -1486,14 +1486,14 @@ class binding_network:
     logx=self.xak2x_num(logxak)
     return self.logder_x_num(logx,a_mat),logx
 
-  def logder_tk_num(self,logtk,a_mat):
+  def logder_qk_num(self,logqk,a_mat):
     """compute the numerical log derivative of dlog(x)/dlog(a_mat@x,k) at a point
-    specified by log(t,k), where t=a_mat@x is concentration of atomic species,
+    specified by log(q,k), where t=a_mat@x is concentration of atomic species,
     k is binding constants. log is base 10.
 
     Parameters
     ----------
-    logtk : numpy vector, shape (dim_n,)
+    logqk : numpy vector, shape (dim_n,)
       Vector numerical value for total concentration (first dim_d 
         entries) and binding reaction constants (last dim_r entries). 
       log is base 10.
@@ -1504,7 +1504,7 @@ class binding_network:
     Returns
     -------
     logder: ndarray, shape (n_points,dim_n,dim_n)
-      array of n-by-n matrix of log derivative of x to (t,k), where 
+      array of n-by-n matrix of log derivative of x to (q,k), where 
         t=a_mat@x, n is number of species.
     logx : ndarray, shape (n_points,dim_n)
       array of logx that the logvar points correspond to.
@@ -1512,7 +1512,7 @@ class binding_network:
         is mapped to logx chart first. 
         So we also return this for convenience.
     """
-    logx=self.tk2x_num(logtk,a_mat)
+    logx=self.qk2x_num(logqk,a_mat)
     return self.logder_x_num(logx,a_mat),logx
 
   def logder_activity_num(self,b_vec,logx_array,ld_mat_array):
@@ -1527,13 +1527,13 @@ class binding_network:
       array of logx-vector indicating the point at which the 
       logder is evaluated. log is base 10.
     ld_mat_array : ndarray, shape (n_points,dim_n,dim_n)
-      array of n x n matrix for dlogx/dlog(t,k) at point x
+      array of n x n matrix for dlogx/dlog(q,k) at point x
         on the manifold.
 
     Returns
     -------
     ld_activity: ndarray, shape (n_points,dim_n)
-       array of vectors for dlog(b^T x)/dlog(t,k)
+       array of vectors for dlog(b^T x)/dlog(q,k)
     """
     assert np.all(b_vec>=0), "all entries of b_vec should be non-negative."
     assert np.sum(b_vec)>0, "there should be at least one nonzero entry in b_vec."
@@ -1556,8 +1556,8 @@ class binding_network:
 
     return ld_activity
 
-  def x2tk_num(self,logx):
-    """compute the (logt,logk) value given logx
+  def x2qk_num(self,logx):
+    """compute the (logq,logk) value given logx
 
     Parameters
     ----------
@@ -1566,12 +1566,12 @@ class binding_network:
 
     Returns
     -------
-    logt,logk: numpy vector
+    logq,logk: numpy vector
       The numerical value of x at this point. log is base 10.
     """
-    logt=np.log10(self.l_mat.dot(10**logx))
+    logq=np.log10(self.l_mat.dot(10**logx))
     logk=self.n_mat.dot(logx)
-    return logt,logk
+    return logq,logk
 
   def xak2x_num(self,logxak):
     """compute the logx value given logxak=(logxa,logk)
@@ -1606,17 +1606,17 @@ class binding_network:
     temp=np.concatenate((upper,lower),axis=0)
     self.xak2x_map=temp
 
-  def tk2x_num(self,logtk,a_mat):
+  def qk2x_num(self,logqk,a_mat):
     """compute the logx value by numerical integration along the equilibrium manifold 
-    using log derivatives. The point on the manifold defined by logtk=(logt,logk) is
+    using log derivatives. The point on the manifold defined by logqk=(logq,logk) is
     the same as that defined by logx.
 
     Parameters
     ----------
-    logtk : numpy vector, shape (dim_n,)
+    logqk : numpy vector, shape (dim_n,)
       Vector numerical value for total variables (in first dim_d entries) and 
        the binding reactino constants (in last dim_r entries) that define the point. 
-       p_(logx) = p_(logt,logk). log is base 10.
+       p_(logx) = p_(logq,logk). log is base 10.
     a_mat: numpy array
       The matrix defining the total variables t=a_mat@x that the log derivatives are taken with respect to.
       Default should be specified to be self.l_mat.
@@ -1627,21 +1627,21 @@ class binding_network:
       The numerical value of x at this point. log is base 10.
     """
 
-    # the initial point is always x=1, (t,k) = (A*1, 1)
-    # or, in log, logx=0, (logt,logk) = (log(A*1),0)
+    # the initial point is always x=1, (q,k) = (A*1, 1)
+    # or, in log, logx=0, (logq,logk) = (log(A*1),0)
 
-    logt0=np.log10(np.sum(a_mat,axis=1))
+    logq0=np.log10(np.sum(a_mat,axis=1))
     logk0=np.zeros(self.dim_r)
-    y0=np.concatenate((logt0,logk0),axis=0)
-    y1=logtk
+    y0=np.concatenate((logq0,logk0),axis=0)
+    y1=logqk
     logx0=np.zeros(self.dim_n)
     # The time is pseudo time, parameterizing trajectory from y0 to y1,
-    # where y0=(logt0,logk0) = (log(A*1),0), and y1=(logt,logk) the input.
+    # where y0=(logq0,logk0) = (log(A*1),0), and y1=(logq,logk) the input.
     # So a point on the trajectory is gamma(tau) = tau*(y1-y0)+y0, 0<=tau<=1.
     # The time derivative is therefore
-    # dlogx/dtau (x0) = dlogx/dlog(t,k) (x0) * dlog(t,k)/dtau (x0)
-    #                 = dlogx/dlog(t,k) (x0) * (y1-y0)
-    # dlogx/dlog(t,k) (x0) is log derivative matrix evaluated at x0.
+    # dlogx/dtau (x0) = dlogx/dlog(q,k) (x0) * dlog(q,k)/dtau (x0)
+    #                 = dlogx/dlog(q,k) (x0) * (y1-y0)
+    # dlogx/dlog(q,k) (x0) is log derivative matrix evaluated at x0.
     time_derivative_func=lambda tau,logx: self.logder_x_num(logx,a_mat).dot(y1-y0)
     sol=solve_ivp(time_derivative_func, [0, 1], logx0)
     logx=sol.y[:,-1]
@@ -1649,8 +1649,8 @@ class binding_network:
 
 
 
-  def logder_tk2x_num(self,logvar,chart='x',a_mat=np.array([])):
-    """compute the numerical dlog(t,k)/dlog(x) log derivative of the binding network at points 
+  def logder_qk2x_num(self,logvar,chart='x',a_mat=np.array([])):
+    """compute the numerical dlog(q,k)/dlog(x) log derivative of the binding network at points 
       specified by logvar in specified chart and dominance a_mat.
 
     Parameters
@@ -1659,7 +1659,7 @@ class binding_network:
       Array of the points to evaluate the log derivatives at, in base-10 log.
       In chart 'x', for example, this is logx. 
     chart : str
-      Specifying the chart that logvar is specified in, could be 'x','xak','tk'.
+      Specifying the chart that logvar is specified in, could be 'x','xak','qk'.
     a_mat : numpy array, optional
       Matrix defining the variables log derivative is taken in terms of.
       Assumes all entries are non-negative, and each row has at least one positive entry.
@@ -1668,7 +1668,7 @@ class binding_network:
     Returns
     -------
     logder: ndarray, shape (n_points,dim_n,dim_n)
-      array of n-by-n matrix of log derivative of (t,k) to x, where 
+      array of n-by-n matrix of log derivative of (q,k) to x, where 
         t=a_mat@x, n is number of species.
     logx : ndarray, shape (n_points,dim_n)
       array of logx that the logvar points correspond to.
@@ -1689,25 +1689,25 @@ class binding_network:
     logders=np.empty((logvar.shape[0],self.dim_n,self.dim_n))
     if chart=='x':
       for i in range(npts):
-        logders[i]=self.logder_tk2x_x_num(logvar[i],a_mat)
+        logders[i]=self.logder_qk2x_x_num(logvar[i],a_mat)
       logx=logvar
     elif chart=='xak':
       assert self.is_atomic, 'the binding network is not atomic, cannot use xak chart'
       logx=np.empty(logvar.shape)
       for i in range(npts):
         logx[i]=self.xak2x_num(logvar[i])
-        logders[i]=self.logder_tk2x_x_num(logx[i],a_mat)
-    elif chart=='tk':
+        logders[i]=self.logder_qk2x_x_num(logx[i],a_mat)
+    elif chart=='qk':
       logx=np.empty(logvar.shape)
       for i in range(npts):
-        logx[i]=self.tk2x_num(logvar[i],a_mat)
-        logders[i]=self.logder_tk2x_x_num(logvar[i],a_mat)
+        logx[i]=self.qk2x_num(logvar[i],a_mat)
+        logders[i]=self.logder_qk2x_x_num(logvar[i],a_mat)
     else: 
-      raise Exception('chart that is not one of "x,xak,tk" is not implemented yet')
+      raise Exception('chart that is not one of "x,xak,qk" is not implemented yet')
     return logders,logx
 
-  def logder_tk2x_x_num(self,logx,a_mat):
-    """compute the numerical dlog(t,k)/dlog(x) 
+  def logder_qk2x_x_num(self,logx,a_mat):
+    """compute the numerical dlog(q,k)/dlog(x) 
     log derivative of the binding network at one point in chart x.
 
     Parameters
@@ -1721,13 +1721,13 @@ class binding_network:
     Returns
     -------
     logder: ndarray, shape (n_points,dim_n,dim_n)
-      array of n-by-n matrix of log derivative of (t,k) to x, where 
+      array of n-by-n matrix of log derivative of (q,k) to x, where 
         t=a_mat@x, n is number of species.
     """
     x=10**logx
-    t_inv = 1/(a_mat.dot(x))
+    q_inv = 1/(a_mat.dot(x))
     temp=a_mat*x
-    upper=(temp.T*t_inv).T
+    upper=(temp.T*q_inv).T
     logder=np.concatenate((upper,self.n_mat),axis=0)
     return logder
 
@@ -1900,7 +1900,7 @@ class binding_network:
     opt_constraints : list of cvxpy inequalities
       List of constraints under which vertices are tested for feasibility.
     chart : str, optional
-      A string with value from {'x','xak','tk'} that specifies the 
+      A string with value from {'x','xak','qk'} that specifies the 
         chart that the opt_constraints are described in.
 
     Returns
@@ -1947,7 +1947,7 @@ class binding_network:
     opt_constraints : list of cvxpy inequalities
       List of constraints under which vertices are tested for feasibility.
     chart : str, optional
-      A string with value from {'x','xak','tk'} that specifies the 
+      A string with value from {'x','xak','qk'} that specifies the 
         chart that the opt_constraints are described in.
 
     Returns
@@ -1983,7 +1983,7 @@ class binding_network:
       This is divided evenly to all the vertices of this binding network.
     is_finite_only : bool, optional
       Useful only when vertex_perm_list=[], so that all vertices are sampled.
-      If True, only finite vertices are sampled. This also allows chart 'tk' to work.
+      If True, only finite vertices are sampled. This also allows chart 'qk' to work.
       If False, both finite and infinite vertices are sampled.
       Defaults to False.
     vertex_perm_list : list of vertex's perm tuples, optional
@@ -1992,7 +1992,7 @@ class binding_network:
       Defaults to empty list []. If empty, sample all vertices.
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'. Defaults to 'x'.
+      Choices are 'x','xak', and 'qk'. Defaults to 'x'.
     margin : float, optional
       The vertex's feasibility conditions are inequalities, 
         of the form c_mat*logx + c0_vec > margin (e.g. in 'x' chart),
@@ -2066,7 +2066,7 @@ class binding_network:
         recent feasibility test.
     chart : str, optional
       A string indicating the chart that the opt_constraints are specified in.
-      Choices are 'x','xak', and 'tk'. Defaults to 'x'.
+      Choices are 'x','xak', and 'qk'. Defaults to 'x'.
     margin : float, optional
       The vertex's feasibility conditions are inequalities, 
         of the form c_mat*logx + c0_vec > margin (e.g. in 'x' chart),
@@ -2258,7 +2258,7 @@ class binding_network:
     Returns
     -------
     logdermat: sympy symbolic matrix
-       Symbolic log derivative matrix for x to (t_sym_temp, k_sym) expressed in terms of x.
+       Symbolic log derivative matrix for x to (q_sym_temp, k_sym) expressed in terms of x.
 
     Note that if the provided a_mat yields a noninvertible matrix, then the function will
     return logdermat as a matrix of zeros (with the appropriate size).
@@ -2294,10 +2294,10 @@ class binding_network:
     if is_saved: self.ld_sym_dict[a_mat.tobytes()]=logdermat
     return logdermat
 
-  def subs_list_t2x(self):
+  def subs_list_q2x(self):
     total_expr=self.l_mat_sym*sp.Matrix(self.x_sym)
-    t2x_subs_list=[(self.t_sym[i],total_expr[i]) for i in range(self.dim_d)]
-    return t2x_subs_list
+    q2x_subs_list=[(self.q_sym[i],total_expr[i]) for i in range(self.dim_d)]
+    return q2x_subs_list
 
   def subs_list_xc2xak(self):
     assert self.is_atomic, "this operation requires the binding network to be atomic"
@@ -2311,7 +2311,7 @@ class binding_network:
     xc2xak_subs_list=[(self.x_sym[self.dim_d+i],xc2xak_expr[i]) for i in range(self.dim_r)]
     return xc2xak_subs_list
 
-  def t2x_sym(self,expr):
+  def q2x_sym(self,expr):
     """input a symbolic expression containing totals t, map it to x
 
     Parameters
@@ -2325,11 +2325,11 @@ class binding_network:
        The symbolic expression after conversion.
     """
     # calculate the substitutions map for totals to species
-    try: expr_x=expr.subs(self.t2x)
+    try: expr_x=expr.subs(self.q2x)
     except AttributeError:
-      t2x_subs_list=self.subs_list_t2x()
-      self.t2x=t2x_subs_list
-      expr_x=expr.subs(self.t2x)
+      q2x_subs_list=self.subs_list_q2x()
+      self.q2x=q2x_subs_list
+      expr_x=expr.subs(self.q2x)
     return expr_x
 
   def xc2xak_sym(self,expr):
