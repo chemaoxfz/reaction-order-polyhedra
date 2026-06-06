@@ -63,11 +63,12 @@ feas = [dm.regime_feasible(D, L, N, chart="x") for D in R_rank]
 print(f"\n{sum(feas)}/{len(R_rank)} regimes are achieved on a positive-measure set")
 
 # %% [the dominance skeleton] -------------------------------------------
-regimes, edges, _ = dm.skeleton(L, N)
-def lab(D): return tuple(int(np.flatnonzero(D[i])[0]) for i in range(d))
-print("\ndominance skeleton edges (one total switches its dominant species):")
+# Edges are cover-flips of the dominance poset (Prop. edge-criterion); a single
+# edge may switch several totals at once (a tie-wall / "zero-ray" edge).
+regimes, edges = dm.skeleton(L)
+print("\ndominance skeleton edges (dominant species per total):")
 for (i, j) in sorted(edges):
-    print(f"   {lab(regimes[i])}  --  {lab(regimes[j])}")
+    print(f"   {regimes[i]}  --  {regimes[j]}")
 
 # %% [homotopy: simulate the binding equilibrium] -----------------------
 # Solve N log x = log k, L x = q by Newton homotopy from the canonical x = 1.

@@ -92,13 +92,9 @@ for nm in ["ESC","competitive"]:
 
 banner("(7) dominance skeleton: vertices + edges (ESC)")
 L=NETS["ESC"].astype(float); N=dm.N_from_atomfirst_L(L)
-regimes,edges,feas=dm.skeleton(L,N)
-labels={}
-for i,D in enumerate(regimes):
-    dom=tuple(int(np.flatnonzero(D[r])[0]) for r in range(D.shape[0]))
-    labels[i]=dom
-print("  vertices (dominant cols per row):", labels)
-print("  edges:", sorted(edges))
+regimes,edges=dm.skeleton(L)
+print("  vertices (dominant cols per row):", {i:a for i,a in enumerate(regimes)})
+print("  edges (cover flips):", sorted((regimes[i],regimes[j]) for i,j in edges))
 
 banner("(8) homotopy: solve_equilibrium recovers known x; warm-start trajectory")
 L=NETS["competitive"].astype(float); N=dm.N_from_atomfirst_L(L); n=L.shape[1]

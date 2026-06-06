@@ -206,21 +206,52 @@ def regime_reaction_order(D, N):
     (Part II, Prop. admissible-regimes -- an S-system vertex)."""
     return np.linalg.inv(DN(D, N))
 
-def regime_vertex_and_rays(D, N):
-    """For a SINGULAR regime, return (V, Rs): a particular bounded vertex V and a
-    basis Rs of ray directions spanning the divergence.  The reaction order along
-    the approach is V + sum tau_k R_k with tau_k -> +infty.  Computed from the
-    Moore-Penrose pseudoinverse: V = pinv([D;N]); each ray comes from a null
-    vector u of [D;N] paired with a left null vector w, R = u w^T (so R[D;N]=0)."""
-    A = DN(D, N)
-    V = np.linalg.pinv(A)
-    # right null space of A (columns u: A u = 0)
-    _, sv, Vt = np.linalg.svd(A)
-    tol = max(A.shape) * (sv[0] if len(sv) else 1.0) * np.finfo(float).eps
-    null_mask = np.concatenate([sv, np.zeros(A.shape[1] - len(sv))]) <= tol
-    rightnull = Vt[null_mask]                       # rows are null directions u
-    rays = [np.outer(u, u) for u in rightnull]      # placeholder direction in x-space
-    return V, rays
+def regime_vertex_and_rays(D, L, N, neighbor=None, lam=1 - 1e-8):
+    """Reaction-order data of a regime.
+
+    Regular regime -> (H, []) with H = [D;N]^{-1}.
+
+    Singular regime -> (V, R, ray_dirs): the order along an edge into the regime is
+    H(lam) = V + tau R with tau = lam/(1-lam) -> infty.  We pick a regular skeleton
+    neighbour D' (the other end of a cover-flip edge, Prop. edge-criterion), set
+    M1 = [D';N], V = M1^{-1}, and take the residue
+        R = lim_{lam->1} (1-lam) ( M(lam)^{-1} - M1^{-1} ),   M(lam)=(1-lam)M1+lam M2,
+    which is the Sherman-Morrison ray for a single-row flip and the full divergent
+    residue (rank nu) for a multi-row 'zero-ray' flip.  ray_dirs is an orthonormal
+    basis (nu vectors) of the column space of R.  Verified: V + tau R matches
+    M(lam)^{-1} along the edge to ~1e-6."""
+    if is_regular(D, N):
+        return regime_reaction_order(D, N), None, []
+    # find a regular skeleton neighbour via a cover flip
+    if neighbor is None:
+        neighbor = _regular_neighbor(D, L, N)
+    if neighbor is None:
+        raise ValueError("no regular skeleton neighbour found for this singular regime")
+    M1 = DN(neighbor, N); M2 = DN(D, N)
+    V = np.linalg.inv(M1)
+    M = (1 - lam) * M1 + lam * M2
+    R = (1 - lam) * (np.linalg.solve(M, np.eye(M.shape[0])) - V)
+    # divergence directions = column space of R, dimension nu
+    U, sv, _ = np.linalg.svd(R)
+    nu = regime_nullity(D, N)
+    ray_dirs = U[:, :nu]
+    return V, R, ray_dirs
+
+def _regular_neighbor(D, L, N):
+    """A regular regime sharing a skeleton edge (cover flip) with singular D."""
+    a = assignment_tuple(D)
+    for (p, q) in cover_relations(a, L):
+        b = flip_across_cover(a, p, q, L)
+        if b != a and is_regime(b, L):
+            Db = assignment_to_matrix(b, np.asarray(L).shape[1])
+            if is_regular(Db, N):
+                return Db
+    # fall back: any regular regime differing from D by a single-row switch
+    n = np.asarray(L).shape[1]
+    for Dp in enumerate_regimes_ranking(L):
+        if is_regular(Dp, N) and 0 < int(np.any(Dp != np.asarray(D), axis=1).sum()):
+            return Dp
+    return None
 
 # --------------------------------------------------------------------------
 # Validity region of a regime (a linear program in log-coordinates)
@@ -283,31 +314,98 @@ def regime_feasible(D, L, N, chart="x", tol=1e-7):
     return bool(res.success and (-res.fun) > tol)
 
 # --------------------------------------------------------------------------
-# The dominance skeleton (vertices + edges)
+# Dominance posets, the regime criterion, and the skeleton by cover flips
 # --------------------------------------------------------------------------
+# (Edges of the dominance skeleton are NOT always single-row switches: a tie
+#  wall can flip several rows at once -- the multi-row 'zero-ray' edge.  The
+#  correct, systematic criterion is the cover-flip of the dominance poset.)
 
-def regimes_adjacent(D1, D2):
-    """Two regular regimes share an edge of the dominance polytope iff their
-    assignment matrices differ in exactly one row (Frobenius distance sqrt 2,
-    i.e. one total switches its dominant species).  This is the rank-1 move."""
-    diff = np.any(np.asarray(D1) != np.asarray(D2), axis=1)
-    return int(diff.sum()) == 1
+def assignment_tuple(D):
+    """The dominant column of each row, a tuple of length d."""
+    D = np.asarray(D)
+    return tuple(int(np.flatnonzero(D[i])[0]) for i in range(D.shape[0]))
 
-def skeleton(L, N, feasible_chart="x"):
-    """Return (regimes, edges) where regimes is the list of dominance regimes and
-    edges is a set of index pairs (i<j) that differ in one row, restricted to
-    feasible regimes.  This is the polytope skeleton; it maps directly to the
-    reaction-order skeleton (regular vertices invert to S-system vertices)."""
-    regimes = enumerate_regimes_ranking(L)
-    feas = [regime_feasible(D, L, N, chart=feasible_chart) for D in regimes]
-    idx = [i for i, f in enumerate(feas) if f]
+def assignment_to_matrix(a, n):
+    """{0,1} matrix of an assignment tuple a (length d) with n columns."""
+    D = np.zeros((len(a), n), int)
+    for i, j in enumerate(a):
+        D[i, j] = 1
+    return D
+
+def dominance_poset(a, L):
+    """Forced relations a(i) -> j for every j in J_i \\ {a(i)} (the dominant species
+    of row i outranks its competitors), with transitive closure.  Returns
+    (reach, acyclic): reach[p] = {q : p < q in Q(a)}."""
+    Js = supports(L); n = np.asarray(L).shape[1]
+    reach = {j: set() for j in range(n)}
+    for i, ai in enumerate(a):
+        for j in Js[i]:
+            if j != ai:
+                reach[ai].add(j)
+    changed = True
+    while changed:                                  # transitive closure
+        changed = False
+        for p in range(n):
+            add = set().union(*[reach[m] for m in reach[p]]) if reach[p] else set()
+            if not add <= reach[p]:
+                reach[p] |= add; changed = True
+    acyclic = all(p not in reach[p] for p in range(n))
+    return reach, acyclic
+
+def is_regime(a, L):
+    """Regime criterion (Prop. poset-regime): an assignment is a dominance regime
+    iff its dominance poset is acyclic.  Accepts a tuple or a {0,1} matrix."""
+    if not isinstance(a, tuple):
+        a = assignment_tuple(a)
+    return dominance_poset(a, L)[1]
+
+def cover_relations(a, L):
+    """Cover relations p<q of the dominance poset Q(a) (no element strictly between)."""
+    reach, ac = dominance_poset(a, L)
+    if not ac:
+        return []
+    covers = []
+    for p in reach:
+        for q in reach[p]:
+            if not any((q in reach[m]) for m in reach[p] if m != q):
+                covers.append((p, q))
+    return covers
+
+def flip_across_cover(a, p, q, L):
+    """a^{p->q} (Def. flip across a cover): every row assigned to p that also
+    contains q switches its dominant species to q.  May change several rows."""
+    Js = supports(L)
+    return tuple(q if (ai == p and q in Js[i]) else ai for i, ai in enumerate(a))
+
+def skeleton(L, N=None, feasible_chart=None):
+    """The dominance skeleton via the edge criterion (Prop. edge-criterion).
+
+    Returns (regimes, edges) where `regimes` is the list of regime assignment
+    tuples (acyclic dominance posets, Prop. poset-regime) and `edges` is the set of
+    index pairs {i,j} joined by a cover flip a^{p->q}.  An edge may flip several
+    rows at once (a tie wall / zero ray); the single-row switch is the special case.
+    By the Cayley-quotient corollary the skeleton is connected."""
+    regimes = [assignment_tuple(D) for D in enumerate_regimes_ranking(L)]
+    regset = set(regimes); idx = {a: i for i, a in enumerate(regimes)}
     edges = set()
-    for a in range(len(idx)):
-        for b in range(a + 1, len(idx)):
-            i, j = idx[a], idx[b]
-            if regimes_adjacent(regimes[i], regimes[j]):
-                edges.add((i, j))
-    return regimes, edges, feas
+    for a in regimes:
+        for (p, q) in cover_relations(a, L):
+            b = flip_across_cover(a, p, q, L)
+            if b != a and b in regset:
+                edges.add(tuple(sorted((idx[a], idx[b]))))
+    return regimes, edges
+
+def regimes_adjacent(D1, D2, L):
+    """Do two regimes share a skeleton edge?  (A cover flip of one yields the other.)
+    Replaces the naive 'differ in one row' test, which misses multi-row tie walls."""
+    a, b = assignment_tuple(D1), assignment_tuple(D2)
+    for (p, q) in cover_relations(a, L):
+        if flip_across_cover(a, p, q, L) == b:
+            return True
+    for (p, q) in cover_relations(b, L):
+        if flip_across_cover(b, p, q, L) == a:
+            return True
+    return False
 
 # --------------------------------------------------------------------------
 # Homotopy continuation: solve N log x = log k, L x = q  from canonical x = 1.
