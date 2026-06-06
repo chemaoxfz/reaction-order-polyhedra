@@ -71,6 +71,8 @@ whole pipeline on a competitive-binding network: reaction order at a point, the 
 enumerations, the regular/singular split, regime reaction orders, validity, the skeleton,
 and a warm-started equilibrium trajectory.
 
+`examples/plot_multirow_edge.py` reproduces the supplement's figure of the multi-row tie-wall edge `(C1,C1)-(C2,C2)` in both the dominance (count-polytope) and reaction-order spaces.
+
 ## Install
 
 ```
